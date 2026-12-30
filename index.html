@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>2026 コラージュズーム動画メーカー</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&family=Noto+Sans+JP:wght@500;700;900&family=Oswald:wght@700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+          },
+          colors: {
+            studio: {
+              bg: '#09090d',
+              surface: '#121218',
+              panel: '#181822',
+              border: '#272736',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* カスタムレンジスライダー（モバイルでも掴みやすいサイズ） */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+      height: 28px;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #27273a;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2.5px solid #6366f1;
+      margin-top: -7px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+    }
+    input[type="range"]::-moz-range-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #27273a;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2.5px solid #6366f1;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+    }
+
+    /* touch-action: none はプレビューcanvasのみに適用（ボタン・スクロールを絶対に阻害しない） */
+    #previewCanvas {
+      touch-action: none;
+      display: block;
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+
+    #fullscreenCanvas {
+      display: block;
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+
+    /* 非表示時のモーダルは確実にdisplay:none */
+    #fullscreenModal.is-hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body class="bg-studio-bg text-zinc-100 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- ヘッダー -->
+  <header class="sticky top-0 z-20 bg-studio-bg/90 backdrop-blur-md border-b border-studio-border px-4 py-3">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white text-xs font-black shadow-lg shadow-indigo-500/25">26</span>
+        <div>
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white leading-tight">2026 コラージュズーム動画メーカー</h1>
+          <p class="text-[11px] text-zinc-400 leading-tight mt-0.5">元の画質・顔を崩さずそのまま動画化</p>
+        </div>
+      </div>
+      <span id="imageStatusBadge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-zinc-800/90 text-zinc-300 border border-zinc-700/80 shrink-0">
+        サンプル表示中
+      </span>
+    </div>
+  </header>
+
+  <!-- メインレイアウト（モバイル縦並び / デスクトップ2カラム） -->
+  <main class="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-5 py-4 pb-12">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- 左カラム：プレビュー＆メイン操作 -->
+      <section class="lg:col-span-6 bg-studio-surface border border-studio-border rounded-2xl p-3 sm:p-4 shadow-2xl space-y-3.5">
+
+        <!-- iOS Safariでも100%確実に動く <label> リンク型ファイル選択 -->
+        <div>
+          <input id="file-input" type="file" accept="image/*" class="sr-only" />
+          <label for="file-input" class="w-full min-h-[48px] py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 active:scale-[0.99] transition-all text-white font-bold text-sm sm:text-base shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2 cursor-pointer select-none">
+            <span>📷 コラージュ画像を選ぶ</span>
+          </label>
+          <p class="text-[11px] text-zinc-400 text-center mt-1.5">
+            端末内だけで処理するため写真は外部に送信されません
+          </p>
+        </div>
+
+        <!-- プレビューキャンバスコンテナ -->
+        <div class="relative w-full bg-black rounded-xl overflow-hidden border border-zinc-800 flex items-center justify-center" style="height: min(52vh, 460px);">
+          <canvas id="previewCanvas" class="w-full h-full cursor-crosshair"></canvas>
+
+          <!-- ターゲット設定ヒント（pointer-events-noneで操作を阻害しない） -->
+          <div id="focalHintBadge" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/80 border border-indigo-400/40 text-[11px] font-semibold text-indigo-200 backdrop-blur-md opacity-0 transition-opacity duration-300 whitespace-nowrap">
+            🎯 ズーム先を設定しました
+          </div>
+
+          <!-- 録画中オーバーレイ（録画時のみ表示） -->
+          <div id="recordingOverlay" class="hidden absolute inset-0 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center gap-3 z-10 p-4">
+            <div class="w-10 h-10 rounded-full border-4 border-zinc-700 border-t-indigo-500 animate-spin"></div>
+            <p id="recordingProgressText" class="text-sm font-bold text-white">録画中... 0%</p>
+            <div class="w-48 h-2 bg-zinc-800 rounded-full overflow-hidden">
+              <div id="recordingProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-violet-400 transition-all duration-75" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 再生・リプレイ・シークバー -->
+        <div class="bg-studio-panel border border-studio-border rounded-xl p-3 space-y-2">
+          <div class="flex items-center gap-2">
+            <button id="playPauseBtn" type="button" class="min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 font-bold text-xs sm:text-sm transition active:scale-95 flex items-center gap-1.5 shrink-0">
+              <span id="playPauseIcon">⏸</span>
+              <span id="playPauseLabel">一時停止</span>
+            </button>
+            <button id="replayBtn" type="button" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-semibold text-xs sm:text-sm border border-zinc-700 transition active:scale-95 shrink-0">
+              ↻ 最初から
+            </button>
+            <div class="flex-1 text-right text-xs font-mono text-zinc-400 tabular-nums">
+              <span id="timeDisplay" class="text-zinc-100 font-bold">0.0s</span>
+              <span> / </span>
+              <span id="durationDisplay">5.0s</span>
+            </div>
+          </div>
+          <input id="progressSlider" type="range" min="0" max="1000" value="0" class="w-full" aria-label="再生位置" />
+        </div>
+
+        <!-- 書き出し＆全画面プレビュー -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button id="exportBtn" type="button" class="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] transition text-white font-bold text-sm shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2">
+            <span>⬇ 動画として保存</span>
+          </button>
+          <button id="fullscreenBtn" type="button" class="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-[0.99] transition text-zinc-100 font-bold text-sm border border-zinc-700 flex items-center justify-center gap-2">
+            <span>⛶ 全画面プレビュー（画面収録用）</span>
+          </button>
+        </div>
+
+        <!-- 書き出し完了後の手動保存リンク -->
+        <div id="downloadResultBox" class="hidden rounded-xl bg-emerald-950/60 border border-emerald-700/60 p-3 flex flex-col sm:flex-row items-center justify-between gap-2.5">
+          <div class="text-xs text-emerald-200 text-center sm:text-left">
+            <p class="font-bold">動画の作成が完了しました！</p>
+            <p id="downloadInfoText" class="text-emerald-300/80 mt-0.5"></p>
+          </div>
+          <a id="manualDownloadLink" href="#" download="2026-collage-zoom.mp4" class="min-h-[40px] inline-flex items-center justify-center px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-xs shrink-0 transition">
+            ファイルを保存
+          </a>
+        </div>
+      </section>
+
+      <!-- 右カラム：カスタマイズタブ -->
+      <section class="lg:col-span-6 bg-studio-surface border border-studio-border rounded-2xl overflow-hidden shadow-2xl">
+        <!-- タブナビゲーション -->
+        <div class="grid grid-cols-3 border-b border-studio-border bg-studio-panel/70">
+          <button type="button" data-tab="motion" class="tab-btn min-h-[48px] py-3 px-2 text-xs sm:text-sm font-bold text-indigo-400 border-b-2 border-indigo-500 bg-indigo-500/10 transition">
+            ✨ ズーム・動き
+          </button>
+          <button type="button" data-tab="crop" class="tab-btn min-h-[48px] py-3 px-2 text-xs sm:text-sm font-semibold text-zinc-400 border-b-2 border-transparent hover:text-zinc-200 transition">
+            ✂️ 画面・トリミング
+          </button>
+          <button type="button" data-tab="text" class="tab-btn min-h-[48px] py-3 px-2 text-xs sm:text-sm font-semibold text-zinc-400 border-b-2 border-transparent hover:text-zinc-200 transition">
+            🔤 文字・デザイン
+          </button>
+        </div>
+
+        <!-- タブ1: ✨ ズーム・動き -->
+        <div id="tab-motion" class="tab-panel p-4 space-y-5">
+          <!-- ズーム倍率 -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <label for="endZoomSlider" class="text-xs font-bold text-zinc-200">最後のズーム倍率（寄り具合）</label>
+              <span id="endZoomVal" class="font-mono text-sm font-extrabold text-indigo-400">6.0x</span>
+            </div>
+            <input id="endZoomSlider" type="range" min="20" max="120" value="60" class="w-full" />
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-zoompreset="3.5" class="zoom-preset-btn min-h-[44px] py-2 px-2 rounded-xl text-xs font-semibold bg-studio-panel text-zinc-300 border border-studio-border hover:border-zinc-500 transition">
+                標準 (3.5x)
+              </button>
+              <button type="button" data-zoompreset="6.0" class="zoom-preset-btn min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold bg-indigo-600 text-white border border-indigo-400 transition">
+                強め・おすすめ (6.0x)
+              </button>
+              <button type="button" data-zoompreset="10.0" class="zoom-preset-btn min-h-[44px] py-2 px-2 rounded-xl text-xs font-semibold bg-studio-panel text-zinc-300 border border-studio-border hover:border-zinc-500 transition">
+                超アップ (10.0x)
+              </button>
+            </div>
+          </div>
+
+          <!-- 終わり方イージング -->
+          <div class="pt-4 border-t border-studio-border space-y-2.5">
+            <span class="block text-xs font-bold text-zinc-200">ズームの勢い（終わり方）</span>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" data-ease="rush" class="ease-btn min-h-[48px] py-2 px-3 rounded-xl text-xs font-bold bg-indigo-600 text-white border border-indigo-400 transition">
+                加速して一気に寄る
+                <span class="block text-[10px] font-normal opacity-90 mt-0.5">迫力重視</span>
+              </button>
+              <button type="button" data-ease="smooth" class="ease-btn min-h-[48px] py-2 px-3 rounded-xl text-xs font-semibold bg-studio-panel text-zinc-300 border border-studio-border hover:border-zinc-500 transition">
+                最後はゆっくり止まる
+                <span class="block text-[10px] font-normal opacity-75 mt-0.5">余韻を残す</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 動画の長さ -->
+          <div class="pt-4 border-t border-studio-border space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <label for="durationSlider" class="font-bold text-zinc-200">動画の長さ（スピード）</label>
+              <span id="durationSliderVal" class="font-mono font-bold text-zinc-100">5.0秒</span>
+            </div>
+            <input id="durationSlider" type="range" min="25" max="70" step="5" value="50" class="w-full" />
+            <div class="flex justify-between text-[10px] text-zinc-500">
+              <span>2.5秒（速め）</span>
+              <span>5.0秒（標準）</span>
+              <span>7.0秒（ゆったり）</span>
+            </div>
+          </div>
+
+          <!-- ズーム中心リセット -->
+          <div class="pt-4 border-t border-studio-border flex items-center justify-between gap-2">
+            <div class="text-xs">
+              <p class="font-bold text-zinc-200">ズームの中心位置</p>
+              <p class="text-[11px] text-zinc-400 mt-0.5">プレビュー画面をタップして変更できます</p>
+            </div>
+            <button id="resetFocalBtn" type="button" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-studio-panel hover:bg-zinc-800 text-zinc-200 text-xs font-semibold border border-studio-border transition shrink-0">
+              中央に戻す
+            </button>
+          </div>
+        </div>
+
+        <!-- タブ2: ✂️ 画面・トリミング -->
+        <div id="tab-crop" class="tab-panel hidden p-4 space-y-5">
+          <!-- 画面比率 -->
+          <div class="space-y-2.5">
+            <span class="block text-xs font-bold text-zinc-200">画面比率</span>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-aspect="9:16" class="aspect-btn min-h-[48px] py-2 px-2 rounded-xl text-xs font-bold bg-indigo-600 text-white border border-indigo-400 transition">
+                9:16<span class="block text-[10px] font-normal opacity-90">縦長</span>
+              </button>
+              <button type="button" data-aspect="1:1" class="aspect-btn min-h-[48px] py-2 px-2 rounded-xl text-xs font-semibold bg-studio-panel text-zinc-300 border border-studio-border hover:border-zinc-500 transition">
+                1:1<span class="block text-[10px] font-normal opacity-75">正方形</span>
+              </button>
+              <button type="button" data-aspect="16:9" class="aspect-btn min-h-[48px] py-2 px-2 rounded-xl text-xs font-semibold bg-studio-panel text-zinc-300 border border-studio-border hover:border-zinc-500 transition">
+                16:9<span class="block text-[10px] font-normal opacity-75">横長</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- iPhoneスクショ用トリミング（ワンタップトグル） -->
+          <div class="pt-4 border-t border-studio-border space-y-2.5">
+            <span class="block text-xs font-bold text-zinc-200">写真アプリのスクショ対策</span>
+            <button id="iphoneCropToggleBtn" type="button" class="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-studio-panel hover:bg-zinc-800 text-zinc-100 text-xs sm:text-sm font-bold border border-studio-border transition flex items-center justify-center gap-2">
+              <span>📱 iPhoneスクショ用トリミング（上下カット）</span>
+            </button>
+            <p class="text-[11px] text-zinc-400">
+              上の「ライブラリ」や下のバーを自動でカット（上16% / 下12%）します。もう一度押すと解除されます。
+            </p>
+          </div>
+
+          <!-- 手動上下トリミング -->
+          <div class="pt-4 border-t border-studio-border space-y-4">
+            <div class="space-y-1.5">
+              <div class="flex justify-between text-xs">
+                <label for="cropTopSlider" class="text-zinc-300 font-semibold">上トリミング</label>
+                <span id="cropTopVal" class="font-mono font-bold text-zinc-100">0%</span>
+              </div>
+              <input id="cropTopSlider" type="range" min="0" max="35" value="0" class="w-full" />
+            </div>
+            <div class="space-y-1.5">
+              <div class="flex justify-between text-xs">
+                <label for="cropBottomSlider" class="text-zinc-300 font-semibold">下トリミング</label>
+                <span id="cropBottomVal" class="font-mono font-bold text-zinc-100">0%</span>
+              </div>
+              <input id="cropBottomSlider" type="range" min="0" max="35" value="0" class="w-full" />
+            </div>
+          </div>
+        </div>
+
+        <!-- タブ3: 🔤 文字・デザイン -->
+        <div id="tab-text" class="tab-panel hidden p-4 space-y-5">
+          <!-- メイン文字 -->
+          <div class="space-y-2">
+            <label for="mainTextInput" class="block text-xs font-bold text-zinc-200">メイン文字（最大8文字）</label>
+            <input id="mainTextInput" type="text" maxlength="8" value="2026" class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-studio-panel border border-studio-border focus:border-indigo-500 focus:outline-none text-white font-bold text-base tracking-widest" placeholder="2026" />
+          </div>
+
+          <!-- サブテキスト -->
+          <div class="pt-4 border-t border-studio-border space-y-2.5">
+            <div class="flex items-center justify-between">
+              <label for="subTextInput" class="text-xs font-bold text-zinc-200">サブテキスト（中央表示）</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none min-h-[36px]">
+                <input id="subTextToggle" type="checkbox" checked class="w-4 h-4 accent-indigo-500 rounded" />
+                <span class="text-xs text-zinc-300 font-semibold">表示する</span>
+              </label>
+            </div>
+            <input id="subTextInput" type="text" maxlength="40" value="Good bye 2026" class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-studio-panel border border-studio-border focus:border-indigo-500 focus:outline-none text-white text-sm" placeholder="Good bye 2026" />
+          </div>
+
+          <!-- 背景色 -->
+          <div class="pt-4 border-t border-studio-border flex items-center justify-between gap-3">
+            <div>
+              <label for="bgColorInput" class="block text-xs font-bold text-zinc-200">背景色</label>
+              <p class="text-[11px] text-zinc-400 mt-0.5">文字の後ろの背景カラー</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="bgColorHex" class="font-mono text-xs text-zinc-300">#000000</span>
+              <input id="bgColorInput" type="color" value="#000000" class="w-11 h-11 rounded-xl bg-transparent border border-studio-border cursor-pointer p-0.5" />
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- トースト通知（pointer-events-noneで操作を阻害しない） -->
+  <div id="toastContainer" class="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 opacity-0 translate-y-3">
+    <div id="toastMessage" class="px-4 py-2.5 rounded-xl bg-zinc-900/95 border border-zinc-700 text-zinc-100 text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md whitespace-nowrap"></div>
+  </div>
+
+  <!-- 全画面プレビューモーダル（画面収録用 / 非アクティブ時は display:none） -->
+  <div id="fullscreenModal" class="is-hidden fixed inset-0 z-50 bg-black flex items-center justify-center">
+    <canvas id="fullscreenCanvas" class="w-full h-full"></canvas>
+
+    <!-- タップで表示/非表示を切り替えるコントロールバー -->
+    <div id="fullscreenControls" class="fixed top-5 inset-x-4 flex items-center justify-between pointer-events-none opacity-0 transition-opacity duration-300">
+      <button id="fullscreenReplayBtn" type="button" class="pointer-events-auto min-h-[44px] px-4 py-2 rounded-full bg-black/75 border border-white/20 text-white text-xs font-bold backdrop-blur-md">
+        ↻ 最初から再生
+      </button>
+      <button id="fullscreenCloseBtn" type="button" class="pointer-events-auto min-h-[44px] px-4 py-2 rounded-full bg-black/75 border border-white/20 text-white text-xs font-bold backdrop-blur-md">
+        ✕ 閉じる
+      </button>
+    </div>
+
+    <div id="fullscreenHint" class="pointer-events-none fixed bottom-8 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/75 border border-white/15 text-white/90 text-xs font-medium backdrop-blur-md transition-opacity duration-500">
+      画面タップでメニュー表示・非表示
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================
+      // 1. 定数・状態管理
+      // =========================================================
+      const RESOLUTIONS = {
+        '9:16': { w: 1080, h: 1920 },
+        '1:1':  { w: 1080, h: 1080 },
+        '16:9': { w: 1920, h: 1080 }
+      };
+
+      const state = {
+        mainText: '2026',
+        subText: 'Good bye 2026',
+        showSubText: true,
+        bgColor: '#000000',
+        aspect: '9:16',
+        cropTop: 0,
+        cropBottom: 0,
+        iphoneCropActive: false,
+        endZoom: 6.0,
+        zoomEase: 'rush',      // 'rush' | 'smooth'
+        focalX: 0.5,
+        focalY: 0.5,
+        duration: 5.0,
+
+        isPlaying: true,
+        currentTime: 0,
+        lastFrameTime: null,
+        isRecording: false,
+        isFullscreen: false,
+        reticleUntil: 0,
+
+        sourceImage: null
+      };
+
+      // =========================================================
+      // 2. DOM要素の取得
+      // =========================================================
+      const fileInput = document.getElementById('file-input');
+      const imageStatusBadge = document.getElementById('imageStatusBadge');
+      const previewCanvas = document.getElementById('previewCanvas');
+      const previewCtx = previewCanvas.getContext('2d', { alpha: false });
+      const focalHintBadge = document.getElementById('focalHintBadge');
+
+      const recordingOverlay = document.getElementById('recordingOverlay');
+      const recordingProgressText = document.getElementById('recordingProgressText');
+      const recordingProgressBar = document.getElementById('recordingProgressBar');
+
+      const playPauseBtn = document.getElementById('playPauseBtn');
+      const playPauseIcon = document.getElementById('playPauseIcon');
+      const playPauseLabel = document.getElementById('playPauseLabel');
+      const replayBtn = document.getElementById('replayBtn');
+      const timeDisplay = document.getElementById('timeDisplay');
+      const durationDisplay = document.getElementById('durationDisplay');
+      const progressSlider = document.getElementById('progressSlider');
+
+      const exportBtn = document.getElementById('exportBtn');
+      const fullscreenBtn = document.getElementById('fullscreenBtn');
+      const downloadResultBox = document.getElementById('downloadResultBox');
+      const downloadInfoText = document.getElementById('downloadInfoText');
+      const manualDownloadLink = document.getElementById('manualDownloadLink');
+
+      const fullscreenModal = document.getElementById('fullscreenModal');
+      const fullscreenCanvas = document.getElementById('fullscreenCanvas');
+      const fullscreenCtx = fullscreenCanvas.getContext('2d', { alpha: false });
+      const fullscreenControls = document.getElementById('fullscreenControls');
+      const fullscreenReplayBtn = document.getElementById('fullscreenReplayBtn');
+      const fullscreenCloseBtn = document.getElementById('fullscreenCloseBtn');
+      const fullscreenHint = document.getElementById('fullscreenHint');
+
+      const toastContainer = document.getElementById('toastContainer');
+      const toastMessage = document.getElementById('toastMessage');
+
+      // オフスクリーンマスク用キャンバス
+      const maskCanvas = document.createElement('canvas');
+      const maskCtx = maskCanvas.getContext('2d');
+
+      // =========================================================
+      // 3. ユーティリティ＆イージング関数
+      // =========================================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function easeOutCubic(t) {
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeOutBack(t) {
+        const c1 = 1.45;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      }
+
+      function easeInExpo(t) {
+        return t === 0 ? 0 : Math.pow(2, 10 * t - 10);
+      }
+
+      function easeInOutQuart(t) {
+        return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
+      }
+
+      let toastTimer = null;
+      function showToast(msg, ms = 2600) {
+        toastMessage.textContent = msg;
+        toastContainer.classList.remove('opacity-0', 'translate-y-3');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastContainer.classList.add('opacity-0', 'translate-y-3');
+        }, ms);
+      }
+
+      // =========================================================
+      // 4. 初期サンプル用カラフルモザイクコラージュ生成
+      // =========================================================
+      function generateMockCollage() {
+        const c = document.createElement('canvas');
+        c.width = 1200;
+        c.height = 1600;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#111118';
+        ctx.fillRect(0, 0, c.width, c.height);
+
+        const cols = 10;
+        const rows = 14;
+        const tileW = c.width / cols;
+        const tileH = c.height / rows;
+        const palettes = [
+          ['#f43f5e', '#fb923c'],
+          ['#6366f1', '#38bdf8'],
+          ['#10b981', '#a3e635'],
+          ['#ec4899', '#8b5cf6'],
+          ['#f59e0b', '#ef4444'],
+          ['#14b8a6', '#3b82f6'],
+          ['#eab308', '#f97316']
+        ];
+
+        let seed = 42;
+        const rand = () => {
+          seed = (seed * 1664525 + 1013904223) % 4294967296;
+          return seed / 4294967296;
+        };
+
+        for (let r = 0; r < rows; r++) {
+          for (let col = 0; col < cols; col++) {
+            const x = col * tileW;
+            const y = r * tileH;
+            const pal = palettes[Math.floor(rand() * palettes.length)];
+            const grad = ctx.createLinearGradient(x, y, x + tileW, y + tileH);
+            grad.addColorStop(0, pal[0]);
+            grad.addColorStop(1, pal[1]);
+            ctx.fillStyle = grad;
+            ctx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
+
+            // 写真風のシルエットアクセント
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+            ctx.beginPath();
+            ctx.arc(x + tileW * (0.3 + rand() * 0.4), y + tileH * (0.3 + rand() * 0.35), tileW * (0.14 + rand() * 0.14), 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+            ctx.fillRect(x + 2, y + tileH * 0.72, tileW - 4, tileH * 0.28 - 2);
+          }
+        }
+        return c;
+      }
+
+      // =========================================================
+      // 5. キャンバスサイズ同期＆コラージュ描画
+      // =========================================================
+      function syncCanvasSize() {
+        const res = RESOLUTIONS[state.aspect] || RESOLUTIONS['9:16'];
+        if (previewCanvas.width !== res.w || previewCanvas.height !== res.h) {
+          previewCanvas.width = res.w;
+          previewCanvas.height = res.h;
+        }
+        if (fullscreenCanvas.width !== res.w || fullscreenCanvas.height !== res.h) {
+          fullscreenCanvas.width = res.w;
+          fullscreenCanvas.height = res.h;
+        }
+        if (maskCanvas.width !== res.w || maskCanvas.height !== res.h) {
+          maskCanvas.width = res.w;
+          maskCanvas.height = res.h;
+        }
+      }
+
+      function drawCroppedCollage(ctx, w, h, zoomFactor) {
+        const img = state.sourceImage;
+        if (!img) return;
+        const imgW = img.naturalWidth || img.width;
+        const imgH = img.naturalHeight || img.height;
+        if (!imgW || !imgH) return;
+
+        const cropTopPx = imgH * (state.cropTop / 100);
+        const cropBottomPx = imgH * (state.cropBottom / 100);
+        const srcY = cropTopPx;
+        const srcH = Math.max(1, imgH - cropTopPx - cropBottomPx);
+
+        const srcAspect = imgW / srcH;
+        const dstAspect = w / h;
+
+        let baseW, baseH;
+        if (srcAspect > dstAspect) {
+          baseH = h;
+          baseW = baseH * srcAspect;
+        } else {
+          baseW = w;
+          baseH = baseW / srcAspect;
+        }
+
+        const drawW = baseW * zoomFactor;
+        const drawH = baseH * zoomFactor;
+
+        // 1.0x時は中央基準、ズームするにつれて指定ターゲット(focalX, focalY)へ吸い込まれる
+        const tAnchor = clamp((zoomFactor - 1.0) / 1.4, 0, 1);
+        const anchorX = 0.5 + (state.focalX - 0.5) * tAnchor;
+        const anchorY = 0.5 + (state.focalY - 0.5) * tAnchor;
+
+        const drawX = w * 0.5 - drawW * anchorX;
+        const drawY = h * 0.5 - drawH * anchorY;
+
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, srcY, imgW, srcH, drawX, drawY, drawW, drawH);
+      }
+
+      // =========================================================
+      // 6. フレーム描画メイン関数
+      // =========================================================
+      function renderFrame(targetCtx, t) {
+        const w = targetCtx.canvas.width;
+        const h = targetCtx.canvas.height;
+        const p = clamp(t / state.duration, 0, 1);
+
+        // Phase 1 (0.00 - 0.45): 各文字が順番にポップ＆フェード登場
+        // Phase 2 (0.45 - 1.00): 文字を突き抜けて全面コラージュへシームレス深ズーム
+        const zoomRaw = clamp((p - 0.45) / 0.55, 0, 1);
+        const zoomCurve = state.zoomEase === 'smooth'
+          ? easeInOutQuart(zoomRaw)
+          : Math.pow(zoomRaw, 1.9);
+
+        // 指数補間で一定の体感スピードで奥まで吸い込まれるズーム
+        const photoZoom = Math.pow(state.endZoom, zoomCurve);
+
+        // 文字マスクのフライスルー拡大 (0.45 -> 0.72)
+        const maskZoomRaw = clamp((p - 0.45) / 0.27, 0, 1);
+        const maskScale = 1 + easeInExpo(maskZoomRaw) * 34;
+
+        // 全面コラージュへのシームレス移行 (0.52 -> 0.68)
+        const revealRaw = clamp((p - 0.52) / 0.16, 0, 1);
+        const revealAlpha = easeOutCubic(revealRaw);
+
+        // 1. 背景色
+        targetCtx.save();
+        targetCtx.fillStyle = state.bgColor;
+        targetCtx.fillRect(0, 0, w, h);
+
+        // 2. 背景のうっすらコラージュ -> 全面100%鮮明コラージュ
+        const bgAlpha = 0.14 + (1 - 0.14) * revealAlpha;
+        targetCtx.save();
+        targetCtx.globalAlpha = bgAlpha;
+        drawCroppedCollage(targetCtx, w, h, photoZoom);
+        targetCtx.restore();
+
+        // 3. マスク文字（Phase 1〜突き抜け完了まで）
+        const text = (state.mainText || '2026').trim() || '2026';
+        const chars = Array.from(text);
+
+        if (p >= 0.04 && revealAlpha < 0.999) {
+          maskCtx.clearRect(0, 0, w, h);
+          maskCtx.save();
+          maskCtx.globalCompositeOperation = 'source-over';
+
+          const baseFontSize = Math.min(w * 0.44, h * 0.34);
+          const fontFamily = '"Oswald", "Inter", "Noto Sans JP", sans-serif';
+          maskCtx.font = `900 ${baseFontSize}px ${fontFamily}`;
+          const measured = maskCtx.measureText(text).width;
+          const fitScale = measured > 0 ? Math.min(1.15, (w * 0.88) / measured) : 1;
+          const fontSize = baseFontSize * fitScale;
+
+          maskCtx.font = `900 ${fontSize}px ${fontFamily}`;
+          maskCtx.textAlign = 'center';
+          maskCtx.textBaseline = 'middle';
+
+          const charWidths = chars.map(ch => maskCtx.measureText(ch).width);
+          const spacing = fontSize * 0.025;
+          const totalW = charWidths.reduce((a, b) => a + b, 0) + spacing * Math.max(0, chars.length - 1);
+
+          maskCtx.translate(w * 0.5, h * 0.5);
+          maskCtx.scale(maskScale, maskScale);
+
+          let cursorX = -totalW * 0.5;
+          const startP = 0.05;
+          const endP = 0.34;
+          const step = (endP - startP) / Math.max(1, chars.length);
+
+          for (let i = 0; i < chars.length; i++) {
+            const cw = charWidths[i];
+            const cx = cursorX + cw * 0.5;
+            cursorX += cw + spacing;
+
+            const cp = clamp((p - (startP + i * step)) / (step * 1.15), 0, 1);
+            if (cp <= 0) continue;
+
+            maskCtx.save();
+            maskCtx.translate(cx, 0);
+            const s = 0.72 + 0.28 * easeOutBack(cp);
+            maskCtx.scale(s, s);
+            maskCtx.globalAlpha = easeOutCubic(cp);
+            maskCtx.fillStyle = '#ffffff';
+            maskCtx.fillText(chars[i], 0, 0);
+            maskCtx.restore();
+          }
+          maskCtx.restore();
+
+          // 文字の内側だけに100%鮮明な元コラージュを流し込む
+          maskCtx.save();
+          maskCtx.globalCompositeOperation = 'source-in';
+          drawCroppedCollage(maskCtx, w, h, photoZoom);
+          maskCtx.restore();
+
+          targetCtx.save();
+          targetCtx.globalAlpha = 1 - revealAlpha;
+          targetCtx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+          targetCtx.shadowBlur = Math.max(12, w * 0.02);
+          targetCtx.drawImage(maskCanvas, 0, 0);
+          targetCtx.restore();
+        }
+
+        // 4. サブテキスト（Phase 1表示、ズーム開始でフェードアウト）
+        if (state.showSubText && state.subText.trim().length > 0) {
+          let subAlpha = 0;
+          if (p < 0.08) {
+            subAlpha = easeOutCubic(clamp(p / 0.08, 0, 1));
+          } else if (p < 0.45) {
+            subAlpha = 1;
+          } else {
+            subAlpha = 1 - easeOutCubic(clamp((p - 0.45) / 0.08, 0, 1));
+          }
+
+          if (subAlpha > 0.005) {
+            targetCtx.save();
+            targetCtx.globalAlpha = subAlpha;
+            const subSize = Math.round(Math.min(w, h) * 0.042);
+            targetCtx.font = `700 ${subSize}px "Inter", "Noto Sans JP", sans-serif`;
+            targetCtx.textAlign = 'center';
+            targetCtx.textBaseline = 'middle';
+            targetCtx.fillStyle = '#ffffff';
+            targetCtx.shadowColor = 'rgba(0, 0, 0, 0.88)';
+            targetCtx.shadowBlur = subSize * 0.45;
+            targetCtx.fillText(state.subText, w * 0.5, h * 0.5);
+            targetCtx.restore();
+          }
+        }
+
+        // 5. ズーム中心レティクル（プレビューでタップ直後のみ表示・録画や全画面では非表示）
+        if (!state.isRecording && !state.isFullscreen && performance.now() < state.reticleUntil) {
+          const tx = w * state.focalX;
+          const ty = h * state.focalY;
+          const r = Math.min(w, h) * 0.036;
+          targetCtx.save();
+          targetCtx.strokeStyle = '#818cf8';
+          targetCtx.lineWidth = Math.max(3, w * 0.0045);
+          targetCtx.beginPath();
+          targetCtx.arc(tx, ty, r, 0, Math.PI * 2);
+          targetCtx.stroke();
+          targetCtx.beginPath();
+          targetCtx.moveTo(tx - r * 1.5, ty);
+          targetCtx.lineTo(tx + r * 1.5, ty);
+          targetCtx.moveTo(tx, ty - r * 1.5);
+          targetCtx.lineTo(tx, ty + r * 1.5);
+          targetCtx.stroke();
+          targetCtx.restore();
+        }
+
+        targetCtx.restore();
+      }
+
+      // =========================================================
+      // 7. アニメーションループ
+      // =========================================================
+      function updateTimeUI() {
+        timeDisplay.textContent = `${state.currentTime.toFixed(1)}s`;
+        durationDisplay.textContent = `${state.duration.toFixed(1)}s`;
+        progressSlider.value = String(clamp(Math.round((state.currentTime / state.duration) * 1000), 0, 1000));
+      }
+
+      function updatePlayPauseUI() {
+        playPauseIcon.textContent = state.isPlaying ? '⏸' : '▶';
+        playPauseLabel.textContent = state.isPlaying ? '一時停止' : '再生';
+      }
+
+      function animate(timestamp) {
+        if (!state.isRecording) {
+          if (state.isPlaying) {
+            if (state.lastFrameTime === null) state.lastFrameTime = timestamp;
+            const dt = (timestamp - state.lastFrameTime) / 1000;
+            state.lastFrameTime = timestamp;
+            state.currentTime += dt;
+            if (state.currentTime >= state.duration) {
+              state.currentTime = 0;
+            }
+          } else {
+            state.lastFrameTime = null;
+          }
+
+          syncCanvasSize();
+          if (state.isFullscreen) {
+            renderFrame(fullscreenCtx, state.currentTime);
+          } else {
+            renderFrame(previewCtx, state.currentTime);
+          }
+          updateTimeUI();
+        }
+        requestAnimationFrame(animate);
+      }
+
+      // =========================================================
+      // 8. 動画書き出し（MediaRecorder / 30fps）
+      // =========================================================
+      function getSupportedMimeType() {
+        if (typeof MediaRecorder === 'undefined') return null;
+        const types = [
+          'video/mp4',
+          'video/webm;codecs=vp9',
+          'video/webm'
+        ];
+        for (const t of types) {
+          if (MediaRecorder.isTypeSupported(t)) return t;
+        }
+        return '';
+      }
+
+      async function exportVideo() {
+        if (state.isRecording) return;
+
+        const mimeType = getSupportedMimeType();
+        if (mimeType === null || typeof previewCanvas.captureStream !== 'function') {
+          showToast('このブラウザは直接保存に非対応です。「全画面プレビュー」で画面収録をお使いください。', 4500);
+          return;
+        }
+
+        const wasPlaying = state.isPlaying;
+        state.isRecording = true;
+        state.isPlaying = false;
+        exportBtn.disabled = true;
+        downloadResultBox.classList.add('hidden');
+        recordingOverlay.classList.remove('hidden');
+        recordingProgressText.textContent = '録画中... 0%';
+        recordingProgressBar.style.width = '0%';
+
+        syncCanvasSize();
+
+        try {
+          const stream = previewCanvas.captureStream(30);
+          const options = { videoBitsPerSecond: 8000000 };
+          if (mimeType) options.mimeType = mimeType;
+
+          const recorder = new MediaRecorder(stream, options);
+          const chunks = [];
+          recorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) chunks.push(e.data);
+          };
+
+          const donePromise = new Promise((resolve, reject) => {
+            recorder.onstop = resolve;
+            recorder.onerror = reject;
+          });
+
+          renderFrame(previewCtx, 0);
+          recorder.start();
+
+          const startPerf = performance.now();
+          const durationMs = state.duration * 1000;
+
+          await new Promise((resolve) => {
+            function step(now) {
+              const elapsed = now - startPerf;
+              const t = Math.min(elapsed / 1000, state.duration);
+              renderFrame(previewCtx, t);
+
+              const pct = Math.min(100, Math.round((elapsed / durationMs) * 100));
+              recordingProgressText.textContent = `録画中... ${pct}%`;
+              recordingProgressBar.style.width = `${pct}%`;
+
+              if (elapsed < durationMs) {
+                requestAnimationFrame(step);
+              } else {
+                setTimeout(resolve, 120);
+              }
+            }
+            requestAnimationFrame(step);
+          });
+
+          recorder.stop();
+          await donePromise;
+          stream.getTracks().forEach(track => track.stop());
+
+          const isMp4 = mimeType.includes('mp4');
+          const ext = isMp4 ? 'mp4' : 'webm';
+          const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          const filename = `2026-collage-zoom.${ext}`;
+
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+
+          manualDownloadLink.href = url;
+          manualDownloadLink.download = filename;
+          downloadInfoText.textContent = `形式: ${ext.toUpperCase()}（${(blob.size / (1024 * 1024)).toFixed(1)} MB）`;
+          downloadResultBox.classList.remove('hidden');
+          showToast(`動画を保存しました (${ext.toUpperCase()})`);
+        } catch (err) {
+          console.error(err);
+          showToast('保存に失敗しました。「全画面プレビュー」での画面収録をお試しください。', 4200);
+        } finally {
+          recordingOverlay.classList.add('hidden');
+          exportBtn.disabled = false;
+          state.isRecording = false;
+          state.isPlaying = wasPlaying;
+          state.lastFrameTime = null;
+        }
+      }
+
+      // =========================================================
+      // 9. イベントバインディング
+      // =========================================================
+
+      // ファイル読み込み
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            state.sourceImage = img;
+            state.currentTime = 0;
+            state.isPlaying = true;
+            state.lastFrameTime = null;
+            updatePlayPauseUI();
+            imageStatusBadge.textContent = '元画像を使用中 ✓';
+            imageStatusBadge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shrink-0';
+            showToast('画像を読み込みました！');
+          };
+          img.onerror = () => showToast('画像の読み込みに失敗しました');
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      // 再生・一時停止・最初から・シーク
+      playPauseBtn.addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        state.lastFrameTime = null;
+        updatePlayPauseUI();
+      });
+
+      replayBtn.addEventListener('click', () => {
+        state.currentTime = 0;
+        state.isPlaying = true;
+        state.lastFrameTime = null;
+        updatePlayPauseUI();
+      });
+
+      progressSlider.addEventListener('input', (e) => {
+        state.currentTime = (Number(e.target.value) / 1000) * state.duration;
+        state.isPlaying = false;
+        state.lastFrameTime = null;
+        updatePlayPauseUI();
+      });
+
+      // 書き出し
+      exportBtn.addEventListener('click', exportVideo);
+
+      // 全画面プレビュー（画面収録用）
+      let fsHintTimer = null;
+      let fsControlsVisible = false;
+
+      function setFullscreenControls(visible) {
+        fsControlsVisible = visible;
+        fullscreenControls.classList.toggle('opacity-0', !visible);
+        fullscreenControls.classList.toggle('opacity-100', visible);
+      }
+
+      function openFullscreen() {
+        state.isFullscreen = true;
+        state.currentTime = 0;
+        state.isPlaying = true;
+        state.lastFrameTime = null;
+        fullscreenModal.classList.remove('is-hidden');
+        setFullscreenControls(false);
+        fullscreenHint.classList.remove('opacity-0');
+        clearTimeout(fsHintTimer);
+        fsHintTimer = setTimeout(() => {
+          fullscreenHint.classList.add('opacity-0');
+        }, 1600);
+      }
+
+      function closeFullscreen() {
+        state.isFullscreen = false;
+        fullscreenModal.classList.add('is-hidden');
+        setFullscreenControls(false);
+      }
+
+      fullscreenBtn.addEventListener('click', openFullscreen);
+      fullscreenCloseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeFullscreen();
+      });
+      fullscreenReplayBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.currentTime = 0;
+        state.isPlaying = true;
+        state.lastFrameTime = null;
+        setFullscreenControls(false);
+      });
+      fullscreenCanvas.addEventListener('click', () => {
+        setFullscreenControls(!fsControlsVisible);
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && state.isFullscreen) closeFullscreen();
+      });
+
+      // プレビューキャンバス直接タップ・ドラッグのみ（他要素には一切付けない）
+      let isDraggingFocal = false;
+      let focalBadgeTimer = null;
+
+      function setFocalFromClient(clientX, clientY) {
+        const rect = previewCanvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        const canvasAspect = previewCanvas.width / previewCanvas.height;
+        const rectAspect = rect.width / rect.height;
+        let rw = rect.width, rh = rect.height, ox = 0, oy = 0;
+        if (canvasAspect > rectAspect) {
+          rh = rect.width / canvasAspect;
+          oy = (rect.height - rh) / 2;
+        } else {
+          rw = rect.height * canvasAspect;
+          ox = (rect.width - rw) / 2;
+        }
+
+        state.focalX = clamp((clientX - rect.left - ox) / rw, 0.05, 0.95);
+        state.focalY = clamp((clientY - rect.top - oy) / rh, 0.05, 0.95);
+        state.reticleUntil = performance.now() + 900;
+
+        focalHintBadge.classList.remove('opacity-0');
+        clearTimeout(focalBadgeTimer);
+        focalBadgeTimer = setTimeout(() => {
+          focalHintBadge.classList.add('opacity-0');
+        }, 900);
+      }
+
+      previewCanvas.addEventListener('pointerdown', (e) => {
+        isDraggingFocal = true;
+        setFocalFromClient(e.clientX, e.clientY);
+      });
+      previewCanvas.addEventListener('pointermove', (e) => {
+        if (isDraggingFocal) setFocalFromClient(e.clientX, e.clientY);
+      });
+      previewCanvas.addEventListener('pointerup', () => { isDraggingFocal = false; });
+      previewCanvas.addEventListener('pointercancel', () => { isDraggingFocal = false; });
+
+      // タブ切り替え
+      const tabBtns = document.querySelectorAll('.tab-btn');
+      const tabPanels = document.querySelectorAll('.tab-panel');
+      tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.tab;
+          tabBtns.forEach(b => {
+            const active = b.dataset.tab === target;
+            b.className = active
+              ? 'tab-btn min-h-[48px] py-3 px-2 text-xs sm:text-sm font-bold text-indigo-400 border-b-2 border-indigo-500 bg-indigo-500/10 transition'
+              : 'tab-btn min-h-[48px] py-3 px-2 text-xs sm:text-sm font-semibold text-zinc-400 border-b-2 border-transparent hover:text-zinc-200 transition';
+          });
+          tabPanels.forEach(panel => {
+            panel.classList.toggle('hidden', panel.id !== `tab-${target}`);
+          });
+        });
+      });
+
+      // ズーム倍率スライダー＆プリセット
+      const endZoomSlider = document.getElementById('endZoomSlider');
+      const endZoomVal = document.getElementById('endZoomVal');
+      const zoomPresetBtns = document.querySelectorAll('.zoom-preset-btn');
+
+      function setEndZoom(val) {
+        state.endZoom = clamp(val, 2.0, 12.0);
+        endZoomSlider.value = String(Math.round(state.endZoom * 10));
+        endZoomVal.textContent = `${state.endZoom.toFixed(1)}x`;
+        zoomPresetBtns.forEach(b => {
+          const active = Math.abs(parseFloat(b.dataset.zoompreset) - state.endZoom) < 0.05;
+          b.className = active
+            ? 'zoom-preset-btn min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold bg-indigo-600 text-white border border-indigo-400 transition'
+            : 'zoom-preset-btn min-h-[44px] py-2 px-2 rounded-xl text-xs font-semibold bg-studio-panel text-zinc-300 border border-studio-border hover:border-zinc-500 transition';
+        });
+      }
+
+      endZoomSlider.addEventListener('input', (e) => setEndZoom(Number(e.target.value) / 10));
+      zoomPresetBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          setEndZoom(parseFloat(btn.dataset.zoompreset));
+          state.currentTime = state.duration * 0.44;
+          state.isPlaying = true;
+          state.lastFrameTime = null;
+          updatePlayPauseUI();
+        });
+      });
+
+      // イージング切り替え
+      const easeBtns = document.querySelectorAll('.ease-btn');
+      easeBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.zoomEase = btn.dataset.ease;
+          easeBtns.forEach(b => {
+            const active = b === btn;
+            b.className = active
+              ? 'ease-btn min-h-[48px] py-2 px-3 rounded-xl text-xs font-bold bg-indigo-600 text-white border border-indigo-400 transition'
+              : 'ease-btn min-h-[48px] py-2 px-3 rounded-xl text-xs font-semibold bg-studio-panel text-zinc-300 border border-studio-border hover:border-zinc-500 transition';
+          });
+          state.currentTime = state.duration * 0.44;
+          state.isPlaying = true;
+          state.lastFrameTime = null;
+          updatePlayPauseUI();
+        });
+      });
+
+      // 動画の長さスライダー
+      const durationSlider = document.getElementById('durationSlider');
+      const durationSliderVal = document.getElementById('durationSliderVal');
+      durationSlider.addEventListener('input', (e) => {
+        state.duration = Number(e.target.value) / 10;
+        durationSliderVal.textContent = `${state.duration.toFixed(1)}秒`;
+        if (state.currentTime > state.duration) state.currentTime = 0;
+      });
+
+      // ズーム中心リセット
+      document.getElementById('resetFocalBtn').addEventListener('click', () => {
+        state.focalX = 0.5;
+        state.focalY = 0.5;
+        state.reticleUntil = performance.now() + 900;
+        showToast('ズームの中心を中央に戻しました');
+      });
+
+      // 画面比率
+      const aspectBtns = document.querySelectorAll('.aspect-btn');
+      aspectBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.aspect = btn.dataset.aspect;
+          aspectBtns.forEach(b => {
+            const active = b === btn;
+            b.className = active
+              ? 'aspect-btn min-h-[48px] py-2 px-2 rounded-xl text-xs font-bold bg-indigo-600 text-white border border-indigo-400 transition'
+              : 'aspect-btn min-h-[48px] py-2 px-2 rounded-xl text-xs font-semibold bg-studio-panel text-zinc-300 border border-studio-border hover:border-zinc-500 transition';
+          });
+          syncCanvasSize();
+        });
+      });
+
+      // トリミング＆iPhoneスクショ用トグル
+      const cropTopSlider = document.getElementById('cropTopSlider');
+      const cropBottomSlider = document.getElementById('cropBottomSlider');
+      const cropTopVal = document.getElementById('cropTopVal');
+      const cropBottomVal = document.getElementById('cropBottomVal');
+      const iphoneCropToggleBtn = document.getElementById('iphoneCropToggleBtn');
+
+      function updateCropUI(top, bottom) {
+        state.cropTop = top;
+        state.cropBottom = bottom;
+        cropTopSlider.value = String(top);
+        cropBottomSlider.value = String(bottom);
+        cropTopVal.textContent = `${top}%`;
+        cropBottomVal.textContent = `${bottom}%`;
+
+        state.iphoneCropActive = (top === 16 && bottom === 12);
+        iphoneCropToggleBtn.className = state.iphoneCropActive
+          ? 'w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-bold border border-indigo-400 transition flex items-center justify-center gap-2'
+          : 'w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-studio-panel hover:bg-zinc-800 text-zinc-100 text-xs sm:text-sm font-bold border border-studio-border transition flex items-center justify-center gap-2';
+      }
+
+      cropTopSlider.addEventListener('input', (e) => updateCropUI(Number(e.target.value), state.cropBottom));
+      cropBottomSlider.addEventListener('input', (e) => updateCropUI(state.cropTop, Number(e.target.value)));
+
+      iphoneCropToggleBtn.addEventListener('click', () => {
+        if (state.iphoneCropActive) {
+          updateCropUI(0, 0);
+          showToast('トリミングを解除しました');
+        } else {
+          updateCropUI(16, 12);
+          showToast('iPhoneスクショ用に上下をカットしました（上16% / 下12%）');
+        }
+      });
+
+      // 文字・デザイン設定
+      document.getElementById('mainTextInput').addEventListener('input', (e) => {
+        state.mainText = e.target.value;
+      });
+      document.getElementById('subTextInput').addEventListener('input', (e) => {
+        state.subText = e.target.value;
+      });
+      document.getElementById('subTextToggle').addEventListener('change', (e) => {
+        state.showSubText = e.target.checked;
+      });
+      const bgColorInput = document.getElementById('bgColorInput');
+      const bgColorHex = document.getElementById('bgColorHex');
+      bgColorInput.addEventListener('input', (e) => {
+        state.bgColor = e.target.value;
+        bgColorHex.textContent = e.target.value.toUpperCase();
+      });
+
+      // =========================================================
+      // 10. 起動初期化
+      // =========================================================
+      state.sourceImage = generateMockCollage();
+      syncCanvasSize();
+      updatePlayPauseUI();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
